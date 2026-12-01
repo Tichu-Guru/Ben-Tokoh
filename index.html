@@ -131,10 +131,10 @@ body:has(#game-screen.active) #sound-toggle-btn{display:flex;}
 <!-- ══ START SCREEN ══ -->
 <div id="start-screen">
   <div class="start-logo">Ben Tokoh</div>
-  <div style="text-align:center;font-family:'Rajdhani',sans-serif;font-size:0.7rem;font-weight:700;color:var(--text2);letter-spacing:0.08em;margin-top:-10px;margin-bottom:6px;">v284</div> <button id="dl-game-btn" style="display:none;margin:0 auto 8px;padding:4px 12px;font-family:'Rajdhani',sans-serif;font-size:0.75rem;font-weight:700;letter-spacing:0.08em;color:var(--text2);background:var(--surface);border:1px solid var(--border);border-radius:6px;cursor:pointer;">⬇ Download game (.html)</button>
+  <div style="text-align:center;font-family:'Rajdhani',sans-serif;font-size:0.7rem;font-weight:700;color:var(--text2);letter-spacing:0.08em;margin-top:-10px;margin-bottom:6px;">v285</div> <button id="dl-game-btn" style="display:none;margin:0 auto 8px;padding:4px 12px;font-family:'Rajdhani',sans-serif;font-size:0.75rem;font-weight:700;letter-spacing:0.08em;color:var(--text2);background:var(--surface);border:1px solid var(--border);border-radius:6px;cursor:pointer;">⬇ Download game (.html)</button>
 <script>
 (function(){
-const VER='284';
+const VER='285';
 (async function(){
 let dl=null;
 try{ dl = window.claude && await window.claude.use('downloads'); }catch(e){ dl=null; }
@@ -8999,7 +8999,24 @@ const rescueBombs = findAllBombs(hand).filter(b => canFollow(b, curr) && !aiBomb
 if (rescueBombs.length) {
 const cutthroatActive = diff === 'hard' && myTeam.some(s => s !== seat && (G.totalVP[s]||0) >= Math.floor((G.vpGoal||1000)*0.65));
 const selfInterestWins = cutthroatActive && (tpVPOfCards(curr.cards) + arrowVPOfCards(curr.cards)) >= 25;
-if (!selfInterestWins) {
+// v285 (Hard): do not waste the bomb on a rescue unless (1) the opponent now winning could go out next turn
+// (their whole hand is one legal meld), or (2) the declarer cannot beat this play with any of their own cards
+// (natural meld, Naga/Garuda or a bomb) and the game is no longer early for the declarer (holding under half
+// of their starting cards). If the declarer has already passed on this trick, behave as before.
+let rescueHeldBack = false;
+if (diff === 'hard' && !G.trickPassed[gtTeammate]) {
+const oppWinHand = G.handA[G.trickWinner] || [];
+const oppCanGoOut = oppWinHand.length > 0 && !!validateSet(oppWinHand);
+const dHand = G.handA[gtTeammate] || [];
+const dStart = (G.startHandSize && G.startHandSize[gtTeammate]) || dHand.length;
+const declarerCanBeat = extractCandidateMelds(dHand).some(m => canFollow({type:m.type, len:m.len, topRank:m.topRank, isBomb:false, isNaga:m.isNaga}, curr)) ||
+findAllBombs(dHand).some(bb => canFollow(bb, curr));
+const dEarly = dHand.length * 2 >= dStart;
+if (!oppCanGoOut && (declarerCanBeat || dEarly)) rescueHeldBack = true;
+}
+if (rescueHeldBack) {
+glog(`${SEAT_NAME_HTML(seat)} holds its bomb — the declarer can answer or it is still early, and no opponent is about to go out.`);
+} else if (!selfInterestWins) {
 const weakestRescueBomb = rescueBombs.reduce((a,b) =>
 (b.bombTier<a.bombTier||(b.bombTier===a.bombTier&&sStr(b)<sStr(a)))?b:a
 );
