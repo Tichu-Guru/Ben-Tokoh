@@ -131,10 +131,10 @@ body:has(#game-screen.active) #sound-toggle-btn{display:flex;}
 <!-- ══ START SCREEN ══ -->
 <div id="start-screen">
   <div class="start-logo">Ben Tokoh</div>
-  <div style="text-align:center;font-family:'Rajdhani',sans-serif;font-size:0.7rem;font-weight:700;color:var(--text2);letter-spacing:0.08em;margin-top:-10px;margin-bottom:6px;">v285</div> <button id="dl-game-btn" style="display:none;margin:0 auto 8px;padding:4px 12px;font-family:'Rajdhani',sans-serif;font-size:0.75rem;font-weight:700;letter-spacing:0.08em;color:var(--text2);background:var(--surface);border:1px solid var(--border);border-radius:6px;cursor:pointer;">⬇ Download game (.html)</button>
+  <div style="text-align:center;font-family:'Rajdhani',sans-serif;font-size:0.7rem;font-weight:700;color:var(--text2);letter-spacing:0.08em;margin-top:-10px;margin-bottom:6px;">v287</div> <button id="dl-game-btn" style="display:none;margin:0 auto 8px;padding:4px 12px;font-family:'Rajdhani',sans-serif;font-size:0.75rem;font-weight:700;letter-spacing:0.08em;color:var(--text2);background:var(--surface);border:1px solid var(--border);border-radius:6px;cursor:pointer;">⬇ Download game (.html)</button>
 <script>
 (function(){
-const VER='285';
+const VER='287';
 (async function(){
 let dl=null;
 try{ dl = window.claude && await window.claude.use('downloads'); }catch(e){ dl=null; }
@@ -7335,7 +7335,7 @@ const s = validateSet([sc]); if (s) { playCards(seat,[sc],s); return; }
 }
 }
 }
-const mustAvoidFirstOut = hasCukongDecl && diff !== 'easy' && G.outOrder.length === 0;
+const mustAvoidFirstOut = hasCukongDecl && G.outOrder.length === 0; // v286: applies on every difficulty incl. Easy
 const hasEscapeCard = hand.some(c => c.role === ROLES.Anjing) ||
 (G.bs[seat]||[]).some(b => b.ma?.fx === 'fool');
 const activeOpps = allSeats().filter(s => s !== seat && !G.outOrder.includes(s));
@@ -8314,7 +8314,7 @@ return;
 }
 const diff = G.diff || 'medium';
 const hasCukongDecl = G.decl[seat] === 'cukong' || G.decl[seat] === 'grandCukong';
-const mustAvoidFirstOut = hasCukongDecl && diff !== 'easy' && G.outOrder.length === 0;
+const mustAvoidFirstOut = hasCukongDecl && G.outOrder.length === 0; // v286: applies on every difficulty incl. Easy
 // Danger zone: only truly conservative when ALL active opponents have also declared
 // GC/C and we have no Anjing/Fool to escape an accidental win.
 const respHasEscapeCard = hand.some(c => c.role === ROLES.Anjing) ||
@@ -8443,7 +8443,7 @@ declPriorityGT(s) > declPriorityGT(seat) &&
 !(diff === 'hard' && (G.totalVP[s]||0) >= Math.floor((G.vpGoal||1000)*0.65))
 );
 const hasGTTeammate = gtTeammate !== undefined;
-const cukongCeiling = mustAvoidFirstOut && noOneOut;
+const cukongCeiling = mustAvoidFirstOut && noOneOut && diff !== 'easy';
 const gtSupportCeiling = diff === 'hard' && hasGTTeammate && noOneOut;
 const rankCeiling = cukongCeiling || gtSupportCeiling;
 const gtTeammatePassed = gtTeammate !== undefined && G.trickPassed[gtTeammate];
@@ -8461,6 +8461,19 @@ const gcTeammateWinning = gcTeammate !== undefined &&
 G.trickWinner === gcTeammate;
 const shouldSupportGCBefore = aiUndeclared && gcTeammateWinning && noOneOut && diff !== 'easy';
 const gcPassAfterOut = aiUndeclared && gcTeammateWinning && !noOneOut && diff !== 'easy';
+// v286: Easy GC/C declarer must never take 1st place. If its whole hand is one legal set that beats the
+// current play, pass instead (Medium/Hard get the same effect through their conserve/shave logic).
+if (diff === 'easy' && mustAvoidFirstOut && curr && hand.length > 0) {
+const wholeSet = validateSet(hand, curr.topRank || curr.rank || 0);
+if (wholeSet && canFollow(wholeSet, curr)) {
+if (G.useMA) aiActivateFortuneOnPass(seat);
+if (G.useMA) aiActivateBalanceOnPass(seat);
+if (G.useMA) aiActivateTransfigOnPass(seat);
+G.trickPassed[seat] = true; recordGTDeclPass(seat);
+glog(`${SEAT_NAME_HTML(seat)} passes (Cukong — will not go out first).`);
+render(); checkTrickEnd(seat, false); return;
+}
+}
 if (curr && !curr.isBomb) {
 const aiDecl = G.decl[seat];
 const aiIsGT  = aiDecl === 'grandTichu' || aiDecl === 'tichu';
@@ -8468,11 +8481,21 @@ const aiIsGC  = aiDecl === 'grandCukong';
 const aiIsC   = aiDecl === 'cukong';
 if (aiIsGT && isDeclDoable(seat)) {
 } else {
-const cukongShouldPass = mustAvoidFirstOut && noOneOut;
+const cukongShouldPass = mustAvoidFirstOut && noOneOut && diff !== 'easy';
+// v287 (Hard): while nobody is out, a partner who is winning the trick is never covered, with any card.
+// Exceptions: this play empties the AI's own hand; partner is a Cukong/Grand Cukong declarer at risk of going out.
+const hardPartnerHold = diff === 'hard' && teammateWinning && noOneOut && !curr.isBomb && (() => {
+const tw = G.trickWinner;
+const twDecl = G.decl[tw];
+if ((twDecl === 'cukong' || twDecl === 'grandCukong') && partnerAtRiskOfGoingOut(tw)) return false;
+const whole = validateSet(hand, curr.topRank || curr.rank || 0);
+if (whole && canFollow(whole, curr)) return false;
+return true;
+})();
 // Cheap-singleton override: an Ace–9 single is always worth playing over anyone —
 // teammate or opponent, declared or not — since it costs the team almost nothing.
 // Exception: the AI's own Cukong self-preservation (avoiding first-out) still governs.
-if (curr.type === 'Single' && !cukongShouldPass) {
+if (curr.type === 'Single' && !cukongShouldPass && !hardPartnerHold) {
 const cheapOptions = hand.filter(c => !c.isJoker && !c.isMajorArcana && c.rank >= 1 && c.rank <= 9)
 .map(c => ({ c, s: validateSet([c], currRank) }))
 .filter(x => x.s && !x.s.isBomb && canFollow(x.s, curr))
@@ -8520,7 +8543,7 @@ isUnbeatableByOthers({type:curr.type, len:curr.len||curr.cards?.length||1, topRa
 // so defer rather than compete for the same trick (previously only strictly-higher
 // declarations triggered deference via basicTeammatePass).
 const equalCBothOpenPass = aiIsC && tmIsC && G.outOrder.length === 0 && winnerStillActive && !cutthroat;
-if (teammateWinning && (cukongShouldPass || rankCeiling || basicTeammatePass || gcPassAfterOut || declaredTeammatePass || cukongToppertPass || equalCBothOpenPass)) {
+if (teammateWinning && (hardPartnerHold || cukongShouldPass || rankCeiling || basicTeammatePass || gcPassAfterOut || declaredTeammatePass || cukongToppertPass || equalCBothOpenPass)) {
 const currRankFollow = curr ? (curr.topRank||curr.rank||0) : 0;
 const starVPPlay = hand.find(c => {
 if (c.isJoker || c.isMajorArcana || (c.rank !== 1 && c.rank !== 2)) return false;
