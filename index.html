@@ -9,6 +9,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Ben Tokoh</title>
+<meta name="claude:search" content="Ben Tokoh is a trick-shedding card game played against computer opponents. Players shed their hands by playing sets that beat the previous play, with declarations, bombs and team scoring, on a tarot-themed deck. It has easy, medium and hard AI, several scoring modes and 2 to 6 player tables. It resembles Tichu and other climbing games.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Rajdhani:wght@400;500;600;700&family=Crimson+Pro:ital,wght@0,300;0,400;1,300;1,400&display=swap" rel="stylesheet">
 <script>
@@ -131,10 +132,10 @@ body:has(#game-screen.active) #sound-toggle-btn{display:flex;}
 <!-- ══ START SCREEN ══ -->
 <div id="start-screen">
   <div class="start-logo">Ben Tokoh</div>
-  <div style="text-align:center;font-family:'Rajdhani',sans-serif;font-size:0.7rem;font-weight:700;color:var(--text2);letter-spacing:0.08em;margin-top:-10px;margin-bottom:6px;">v287</div> <button id="dl-game-btn" style="display:none;margin:0 auto 8px;padding:4px 12px;font-family:'Rajdhani',sans-serif;font-size:0.75rem;font-weight:700;letter-spacing:0.08em;color:var(--text2);background:var(--surface);border:1px solid var(--border);border-radius:6px;cursor:pointer;">⬇ Download game (.html)</button>
+  <div style="text-align:center;font-family:'Rajdhani',sans-serif;font-size:0.7rem;font-weight:700;color:var(--text2);letter-spacing:0.08em;margin-top:-10px;margin-bottom:6px;">v290</div> <button id="dl-game-btn" style="display:none;margin:0 auto 8px;padding:4px 12px;font-family:'Rajdhani',sans-serif;font-size:0.75rem;font-weight:700;letter-spacing:0.08em;color:var(--text2);background:var(--surface);border:1px solid var(--border);border-radius:6px;cursor:pointer;">⬇ Download game (.html)</button>
 <script>
 (function(){
-const VER='287';
+const VER='290';
 (async function(){
 let dl=null;
 try{ dl = window.claude && await window.claude.use('downloads'); }catch(e){ dl=null; }
@@ -633,7 +634,7 @@ const HELP_SECTIONS = [
 { id:'jokers', title:'Jokers', open:false, html:`
 <p>Each suit contributes one special Joker:</p>
 <ul>
-<li><b>Naga:</b> played alone, it beats any single card (it cannot beat a Pair, Straight or any other multi-card set) and can lead a trick; only a bomb stops it. When a trick is won with the Naga, the Naga and every positive-VP card in the trick (2s, 5s, 8s, 4s, 10s, Queens) are gifted to the lowest-VP player (if you are already lowest you keep everything); you capture the rest. The gifted Arrow VP (Naga +25) counts only if someone on the receiver's team goes out; gifted TP scores to the receiver personally. Worth +25 Arrow VP.</li>
+<li><b>Naga:</b> played alone, it beats any single card (it cannot beat a Pair, Straight or any other multi-card set) and can lead a trick; only a bomb stops it. When a trick is won with the Naga, the Naga and every positive-VP card in the trick (2s, 5s, 8s, 4s, 10s, Queens) are gifted to the lowest-VP player (if you are already lowest you keep everything); you capture the rest. The gifted Arrow VP (Naga +25) counts only if someone on the receiver's team goes out; gifted TP scores to the receiver personally. Worth +25 Arrow VP. <b>T Only:</b> the Naga is worth 25 TP (pooled and shared at hand's end), and the player who wins a trick with it must give the <i>whole</i> trick to an opponent of their choice (even one who is already out).</li>
 <li><b>Garuda:</b> second only to the Naga in a trick, but worth −25 Radioactive VP when captured (charged only if you go out). It can also pair with any single natural card as a wildcard.</li>
 <li><b>Mulai:</b> always leads the very first trick of the hand, and can "wish" for a rank. While a wish is active, a player may not pass if any legal play using that rank exists (any legal bomb also satisfies this); the wish never forces a specific play.</li>
 <li><b>Anjing:</b> the weakest card — can only ever be led, never played in response to someone else. Playing it passes the lead to your teammate and scores +5 Star VP.</li>
@@ -2357,6 +2358,7 @@ const m = document.getElementById('score-tally-modal');
 if (!m) return;
 if (ui.scoreTally){
 document.getElementById('score-tally-body').innerHTML = ui.scoreTallyHTML;
+applyTallyColumns();
 const btn=document.getElementById('score-tally-next'); if(btn) btn.style.display='none';
 const wait=document.getElementById('score-tally-waiting'); if(wait) wait.style.display='block';
 m.style.display='flex';
@@ -5748,6 +5750,34 @@ resolveBZFVP(winner, trickAll);
 }
 const nagaWin = !!(G.currentSet && G.currentSet.isNaga) && trickAll.some(c => c.role === ROLES.Naga);
 if (!nagaWin) { finishTrickResolve(winner, trickAll, null); return; }
+// v288 (T Only): Tichu rule — the winner must give the WHOLE trick to an opponent of their choice.
+if (tOnlyScoring()) {
+const myTeamN = seatTeam(winner, [winner]);
+const opps = allSeats().filter(x => !myTeamN.includes(x));
+if (opps.length === 1) { finishTrickResolve(winner, trickAll, opps[0]); return; }
+if (opps.length > 1) {
+const aiPickT = () => {
+const inPlay = opps.filter(x => !G.outOrder.includes(x));
+let pool = inPlay.length ? inPlay : opps;
+if (G.outOrder.length > 0 && inPlay.length) {
+const foTeam = seatTeam(G.outOrder[0], [G.outOrder[0]]);
+const notFO = pool.filter(x => !foTeam.includes(x));
+if (notFO.length) pool = notFO;
+}
+return [...pool].sort((a,b) => ((G.handA[b]||[]).length + (G.handB[b]||[]).length) - ((G.handA[a]||[]).length + (G.handB[a]||[]).length) || (G.totalVP[a]||0) - (G.totalVP[b]||0))[0];
+};
+if (!isHuman(winner)) { finishTrickResolve(winner, trickAll, aiPickT()); return; }
+const choicesT = opps.map(x => ({ label: SEAT_NAME(x) + (G.outOrder.includes(x) ? ' (out)' : ''), value: String(x) }));
+const titleT = 'Naga — Give the trick to an opponent';
+const bodyT = 'You won with the Naga. Choose which opponent receives this whole trick:';
+if (NET.mode==='host' && NET.started && NET.remoteSeats[winner]) {
+netAskPrompt(winner, 'choice', {title:titleT, body:bodyT, choices:choicesT}, v => finishTrickResolve(winner, trickAll, +v), () => finishTrickResolve(winner, trickAll, aiPickT()));
+return;
+}
+showChoice(titleT, bodyT, choicesT, v => finishTrickResolve(winner, trickAll, +v));
+return;
+}
+}
 const minVP = Math.min(...allSeats().map(s => G.totalVP[s]||0));
 const lowest = allSeats().filter(s => (G.totalVP[s]||0) === minVP);
 if (lowest.includes(winner)) {
@@ -5773,13 +5803,17 @@ showChoice(title, body, choices, v => finishTrickResolve(winner, trickAll, +v));
 function finishTrickResolve(winner, trickAll, giftSeat) {
 if (G.phase === 'scoring') return;
 if (giftSeat !== null && giftSeat !== undefined) {
-const gifted = trickAll.filter(isNagaGiftCard);
-const kept = trickAll.filter(c => !isNagaGiftCard(c));
+const gifted = tOnlyScoring() ? trickAll.slice() : trickAll.filter(isNagaGiftCard); // v288: T Only gives the whole trick
+const kept = tOnlyScoring() ? [] : trickAll.filter(c => !isNagaGiftCard(c));
 G.capturedCards[winner] = (G.capturedCards[winner]||[]).concat(kept);
 G.capturedCards[giftSeat] = (G.capturedCards[giftSeat]||[]).concat(gifted);
+if (tOnlyScoring()) {
+glog(`Naga: ${SEAT_NAME_HTML(winner)} gives the whole trick (${gifted.length} cards) to ${SEAT_NAME_HTML(giftSeat)}.`, 'imp');
+} else {
 if (!G.nagaGift) G.nagaGift = {};
 G.nagaGift[giftSeat] = (G.nagaGift[giftSeat]||[]).concat(gifted.map(c => c.id));
 glog(`Naga: ${SEAT_NAME_HTML(giftSeat)} (lowest VP) receives the Naga and ${gifted.length - 1} other positive-VP card${gifted.length - 1 === 1 ? '' : 's'}; ${SEAT_NAME_HTML(winner)} captures the other ${kept.length}.`, 'imp');
+}
 } else {
 G.capturedCards[winner] = (G.capturedCards[winner]||[]).concat(trickAll);
 }
@@ -6708,6 +6742,7 @@ return (hv>=0?'+':'')+hv;
 </tr>`;
 }).join('');
 document.getElementById('score-tally-body').innerHTML = rows;
+applyTallyColumns();
 const modal = document.getElementById('score-tally-modal');
 modal.style.display = 'flex';
 const gameWinner = tOnlyTeamTotals()
@@ -6722,6 +6757,14 @@ else if (!G.fixedTeams && (G.nPlayers===3 || G.nPlayers===4 || G.nPlayers===5 ||
 else if (G.useMA && G.fixedTeams) beginPreDealTeamSelectionFixed();
 else dealHand();
 };
+}
+// v289: in T Only the Out, Arrow and Radioactive columns are always empty; Star shows only with Major Arcana.
+function applyTallyColumns() {
+let st = document.getElementById('tally-col-style');
+if (!st) { st = document.createElement('style'); st.id = 'tally-col-style'; document.head.appendChild(st); }
+const hide = [];
+if (tOnlyScoring()) { hide.push(3, 9, 10); if (!G.useMA) hide.push(8); }
+st.textContent = hide.map(n => `#score-tally-modal th:nth-child(${n}), #score-tally-modal td:nth-child(${n}) { display:none; }`).join('\n');
 }
 function finaliseHand() {
 allSeats().forEach(s => { G.totalVP[s] = (G.totalVP[s]||0) + (G.vp[s]||0); });
@@ -8315,6 +8358,17 @@ return;
 const diff = G.diff || 'medium';
 const hasCukongDecl = G.decl[seat] === 'cukong' || G.decl[seat] === 'grandCukong';
 const mustAvoidFirstOut = hasCukongDecl && G.outOrder.length === 0; // v286: applies on every difficulty incl. Easy
+// v290: a Cukong/Grand Cukong declarer never goes over any play (partner or opponent) while nobody has gone out.
+// Kept exceptions: a Mulai wish it must fulfil (handled above, before this point); the out-of-turn bomb that blocks an
+// opposing Tokoh declarer about to go out (handled in aiTakeTurnInner, before aiRespond).
+if (hasCukongDecl && G.outOrder.length === 0 && curr) {
+if (G.useMA) aiActivateFortuneOnPass(seat);
+if (G.useMA) aiActivateBalanceOnPass(seat);
+if (G.useMA) aiActivateTransfigOnPass(seat);
+G.trickPassed[seat] = true; recordGTDeclPass(seat);
+glog(`${SEAT_NAME_HTML(seat)} passes (Cukong — nobody is out yet).`);
+render(); checkTrickEnd(seat, false); return;
+}
 // Danger zone: only truly conservative when ALL active opponents have also declared
 // GC/C and we have no Anjing/Fool to escape an accidental win.
 const respHasEscapeCard = hand.some(c => c.role === ROLES.Anjing) ||
